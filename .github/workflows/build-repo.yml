@@ -1,0 +1,95 @@
+name: Build & Publish Pacman Repo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'PKGBUILD'
+      - '.github/workflows/build-repo.yml'
+  workflow_dispatch:
+    inputs:
+      pkgver:
+        description: 'ObsLite version tag without v (optional, overrides PKGBUILD)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Update system and install build tools
+        run: |
+          pacman -Syu --noconfirm --needed git pacman-contrib
+
+      - name: Override pkgver if specified
+        if: inputs.pkgver != ''
+        run: |
+          sed -i "s/^pkgver=.*/pkgver=${{ inputs.pkgver }}/" PKGBUILD
+          sed -i "s/^pkgrel=.*/pkgrel=1/" PKGBUILD
+
+      - name: Create non-root builder user
+        run: |
+          useradd -m builder
+          echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
+          chown -R builder:builder .
+
+      - name: Update checksums and build package
+        run: |
+          su - builder -c "cd '$PWD' && updpkgsums && makepkg -s --noconfirm --clean"
+
+      - name: Prepare Pacman repository directory
+        run: |
+          mkdir -p repo/x86_64
+          cp *.pkg.tar.zst repo/x86_64/
+          repo-add repo/x86_64/obslite.db.tar.gz repo/x86_64/*.pkg.tar.zst
+          # GitHub Pages does not serve symlinks reliably, replace symlinks with real copies
+          rm -f repo/x86_64/obslite.db repo/x86_64/obslite.files
+          cp repo/x86_64/obslite.db.tar.gz repo/x86_64/obslite.db
+          cp repo/x86_64/obslite.files.tar.gz repo/x86_64/obslite.files
+
+      - name: Create landing index.html
+        run: |
+          cat <<'EOF' > repo/index.html
+          <!doctype html>
+          <html lang="en">
+          <head><meta charset="utf-8"><title>ObsLite Arch Repo</title></head>
+          <body>
+            <h1>ObsLite Unofficial Arch Repository</h1>
+            <p>Add to <code>/etc/pacman.conf</code>:</p>
+            <pre>[obslite]
+          SigLevel = Optional TrustAll
+          Server = https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/x86_64</pre>
+            <p>Then run: <code>sudo pacman -Syu obs-lite</code></p>
+          </body>
+          </html>
+          EOF
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: repo
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
