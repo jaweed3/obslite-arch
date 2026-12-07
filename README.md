@@ -4,20 +4,14 @@ Unofficial GPG-signed Pacman repository for [ObsLite](https://github.com/25Dark2
 
 ## Installation (Arch / EndeavourOS / CachyOS / Manjaro)
 
-1. Download, verify, and trust the repository signing key:
+1. Download, verify, and trust the repository signing key (expected fingerprint: `6CB9AA04E847DC2E23F57DCA0FAF8A54D6502D1F`):
    ```bash
    curl -fsSL https://jaweed3.github.io/obslite-arch/obslite.asc -o obslite.asc
-   gpg --show-keys obslite.asc
-   ```
-   Verify that the fingerprint matches:
-   ```text
-   6CB9AA04E847DC2E23F57DCA0FAF8A54D6502D1F
-   ```
-   Then import and locally sign it with `pacman-key`:
-   ```bash
-   sudo pacman-key --add obslite.asc
-   sudo pacman-key --lsign-key 6CB9AA04E847DC2E23F57DCA0FAF8A54D6502D1F
-   rm obslite.asc
+   gpg --with-colons --import-options show-only --import obslite.asc \
+     | awk -F: '$1=="fpr" && $10=="6CB9AA04E847DC2E23F57DCA0FAF8A54D6502D1F" {found=1} END{exit !found}' \
+     && sudo pacman-key --add obslite.asc \
+     && sudo pacman-key --lsign-key 6CB9AA04E847DC2E23F57DCA0FAF8A54D6502D1F
+   rm -f obslite.asc
    ```
 
 2. Add this repository to `/etc/pacman.conf`:
