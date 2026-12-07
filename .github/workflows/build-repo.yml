@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'PKGBUILD'
+      - 'obslite.asc'
       - '.github/workflows/build-repo.yml'
   workflow_dispatch:
     inputs:
@@ -41,25 +42,30 @@ jobs:
           sed -i "s/^pkgver=.*/pkgver=${{ inputs.pkgver }}/" PKGBUILD
           sed -i "s/^pkgrel=.*/pkgrel=1/" PKGBUILD
 
-      - name: Create non-root builder user
+      - name: Create non-root builder user and import GPG key
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
         run: |
           useradd -m builder
           echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
           chown -R builder:builder .
+          su - builder -c "mkdir -p ~/.gnupg && chmod 700 ~/.gnupg"
+          printf '%s\n' "$GPG_PRIVATE_KEY" | su - builder -c "gpg --batch --import"
 
-      - name: Update checksums and build package
+      - name: Update checksums, build and sign package
         run: |
-          su - builder -c "cd '$PWD' && updpkgsums && makepkg -s --noconfirm --clean"
+          su - builder -c "cd '$PWD' && updpkgsums && makepkg -s --sign --key 6CB9AA04E847DC2E23F57DCA0FAF8A54D6502D1F --noconfirm --clean"
 
-      - name: Prepare Pacman repository directory
+      - name: Prepare signed Pacman repository directory
         run: |
-          mkdir -p repo/x86_64
-          cp *.pkg.tar.zst repo/x86_64/
-          repo-add repo/x86_64/obslite.db.tar.gz repo/x86_64/*.pkg.tar.zst
+          su - builder -c "cd '$PWD' && mkdir -p repo/x86_64 && cp *.pkg.tar.zst *.pkg.tar.zst.sig repo/x86_64/ && repo-add --sign --key 6CB9AA04E847DC2E23F57DCA0FAF8A54D6502D1F repo/x86_64/obslite.db.tar.gz repo/x86_64/*.pkg.tar.zst"
           # GitHub Pages does not serve symlinks reliably, replace symlinks with real copies
-          rm -f repo/x86_64/obslite.db repo/x86_64/obslite.files
+          rm -f repo/x86_64/obslite.db repo/x86_64/obslite.files repo/x86_64/obslite.db.sig repo/x86_64/obslite.files.sig
           cp repo/x86_64/obslite.db.tar.gz repo/x86_64/obslite.db
           cp repo/x86_64/obslite.files.tar.gz repo/x86_64/obslite.files
+          cp repo/x86_64/obslite.db.tar.gz.sig repo/x86_64/obslite.db.sig
+          cp repo/x86_64/obslite.files.tar.gz.sig repo/x86_64/obslite.files.sig
+          cp obslite.asc repo/obslite.asc
 
       - name: Create landing index.html
         run: |
@@ -69,11 +75,17 @@ jobs:
           <head><meta charset="utf-8"><title>ObsLite Arch Repo</title></head>
           <body>
             <h1>ObsLite Unofficial Arch Repository</h1>
-            <p>Add to <code>/etc/pacman.conf</code>:</p>
+            <p>1. Import and verify the signing key (fingerprint: <code>6CB9AA04E847DC2E23F57DCA0FAF8A54D6502D1F</code>):</p>
+            <pre>curl -fsSL https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/obslite.asc -o obslite.asc
+          gpg --show-keys obslite.asc
+          sudo pacman-key --add obslite.asc
+          sudo pacman-key --lsign-key 6CB9AA04E847DC2E23F57DCA0FAF8A54D6502D1F
+          rm obslite.asc</pre>
+            <p>2. Add to <code>/etc/pacman.conf</code>:</p>
             <pre>[obslite]
-          SigLevel = Optional TrustAll
+          SigLevel = Required
           Server = https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/x86_64</pre>
-            <p>Then run: <code>sudo pacman -Syu obs-lite</code></p>
+            <p>3. Install: <code>sudo pacman -Syu obs-lite</code></p>
           </body>
           </html>
           EOF
