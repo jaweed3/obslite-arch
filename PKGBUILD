@@ -1,4 +1,4 @@
-# Maintainer: Your Name <you@example.com>
+# Maintainer: wedjaw <wedjaw22@gmail.com>
 pkgname=obs-lite
 pkgver=0.9.8
 pkgrel=1
