@@ -1,6 +1,6 @@
 # Maintainer: wedjaw <wedjaw22@gmail.com>
 pkgname=obs-lite
-pkgver=0.9.8
+pkgver=0.9.9
 pkgrel=1
 pkgdesc="Lightweight screen recorder for Windows and Linux"
 arch=('x86_64')
@@ -27,7 +27,7 @@ optdepends=(
   'xdg-desktop-portal: screen, webcam, and global shortcut portals'
 )
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('e3ab2e278c7a3dfd4ce838691768afd012f0f04e05e4a6d7a936f48b00275c35')
+sha256sums=('c4eabd36b930c6e54a8b017e30d2144adf16dfd4b1e82418608d0af67f346f41')
 
 prepare() {
   cd "ObsLite-${pkgver}"

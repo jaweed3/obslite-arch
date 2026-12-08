@@ -8,11 +8,6 @@ on:
       - 'obslite.asc'
       - '.github/workflows/build-repo.yml'
   workflow_dispatch:
-    inputs:
-      pkgver:
-        description: 'ObsLite version tag without v (optional, overrides PKGBUILD)'
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -34,13 +29,7 @@ jobs:
 
       - name: Update system and install build tools
         run: |
-          pacman -Syu --noconfirm --needed git pacman-contrib
-
-      - name: Override pkgver if specified
-        if: inputs.pkgver != ''
-        run: |
-          sed -i "s/^pkgver=.*/pkgver=${{ inputs.pkgver }}/" PKGBUILD
-          sed -i "s/^pkgrel=.*/pkgrel=1/" PKGBUILD
+          pacman -Syu --noconfirm --needed git
 
       - name: Create non-root builder user and import GPG key
         env:
@@ -52,9 +41,9 @@ jobs:
           su - builder -c "mkdir -p ~/.gnupg && chmod 700 ~/.gnupg"
           printf '%s\n' "$GPG_PRIVATE_KEY" | su - builder -c "gpg --batch --import"
 
-      - name: Update checksums, build and sign package
+      - name: Build and sign package
         run: |
-          su - builder -c "cd '$PWD' && updpkgsums && makepkg -s --sign --key 6CB9AA04E847DC2E23F57DCA0FAF8A54D6502D1F --noconfirm --clean"
+          su - builder -c "cd '$PWD' && makepkg -s --sign --key 6CB9AA04E847DC2E23F57DCA0FAF8A54D6502D1F --noconfirm --clean"
 
       - name: Prepare signed Pacman repository directory
         run: |
